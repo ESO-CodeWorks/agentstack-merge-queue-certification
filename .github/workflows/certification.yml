@@ -1,0 +1,52 @@
+name: certification
+
+on:
+  pull_request:
+  merge_group:
+
+permissions:
+  contents: read
+
+jobs:
+  proof:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the exact proposed commit
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Verify and bind evidence
+        id: verification
+        continue-on-error: true
+        env:
+          EXPECTED_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+          EVENT_NAME: ${{ github.event_name }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          set +e
+          ./check.sh
+          exit_code="$?"
+          set -e
+          result=passed
+          if test "$exit_code" -ne 0; then
+            result=failed
+          fi
+          actual="$(git rev-parse HEAD)"
+          test "$actual" = "$EXPECTED_COMMIT"
+          mkdir -p proof
+          printf '{"commit":"%s","event":"%s","result":"%s","run_id":"%s"}\n' \
+            "$actual" "$EVENT_NAME" "$result" "$RUN_ID" > proof/verification.json
+          test "$exit_code" -eq 0
+      - name: Upload commit-bound proof
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: verification-${{ github.event.pull_request.head.sha || github.sha }}
+          path: proof/verification.json
+          if-no-files-found: error
+      - name: Enforce verification result
+        if: always()
+        env:
+          VERIFICATION_OUTCOME: ${{ steps.verification.outcome }}
+        run: test "$VERIFICATION_OUTCOME" = success

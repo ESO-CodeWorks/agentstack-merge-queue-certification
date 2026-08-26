@@ -6,3 +6,4 @@ its release artifacts. The proof workflow mirrors Agentstack's fail-closed
 pattern: verify the exact proposed commit, always upload structured evidence,
 then enforce the recorded result as a required check.
 
+Certification changes enter `main` only through the repository merge queue.
